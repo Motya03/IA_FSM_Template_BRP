@@ -291,23 +291,50 @@ namespace InfimaGames.LowPolyShooterPack
 			//Play.
 			characterAnimator.CrossFade("Inspect", 0.0f, layerActions, 0);
 		}
-		
-		/// <summary>
-		/// Fires the character's weapon.
-		/// </summary>
-		private void Fire()
-		{
-			//Save the shot time, so we can calculate the fire rate correctly.
-			lastShotTime = Time.time;
-			//Fire the weapon! Make sure that we also pass the scope's spread multiplier if we're aiming.
-			equippedWeapon.Fire();
 
-			//Play firing animation.
-			const string stateName = "Fire";
-			characterAnimator.CrossFade(stateName, 0.05f, layerOverlay, 0);
-		}
+        /// <summary>
+        /// Fires the character's weapon.
+        /// </summary>
+        private void Fire()
+        {
+            lastShotTime = Time.time;
 
-		private void PlayReloadAnimation()
+            // Dirección del disparo
+            Vector3 direction = cameraWorld.transform.forward;
+
+            // Origen del raycast
+            Vector3 origin = cameraWorld.transform.position;
+
+            // Dibujar el raycast en Scene
+            Debug.DrawRay(origin, direction * 100f, Color.red, 1f);
+
+            // Lanzar raycast
+            if (Physics.Raycast(origin, direction, out RaycastHit hit, 100f))
+            {
+                Debug.Log("Hit: " + hit.collider.name);
+
+                // Intentar acceder a la interfaz
+                ITakeDamage damageable = hit.collider.GetComponent<EnemyAI>();
+
+                if (damageable != null)
+                {
+                    Debug.Log("OBJECT CAN TAKE DAMAGE");
+
+                    damageable.TakeDamage(
+                        
+                        null,
+                        hit.point
+                    );
+                }
+            }
+
+            // Disparar arma del asset
+            equippedWeapon.Fire();
+
+            // Animación
+            characterAnimator.CrossFade("Fire", 0.05f, layerOverlay, 0);
+        }
+        private void PlayReloadAnimation()
 		{
 			#region Animation
 
