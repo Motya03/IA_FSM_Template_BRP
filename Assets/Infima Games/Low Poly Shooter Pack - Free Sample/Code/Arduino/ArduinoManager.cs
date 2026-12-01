@@ -1,10 +1,11 @@
-
 using UnityEngine;
 using System.IO.Ports;
 using System;
 
 public class ArduinoInputReader : MonoBehaviour
 {
+    public static ArduinoInputReader Instance;
+
     [Header("Serial Settings")]
     public string portName = "COM3";
     public int baudRate = 9600;
@@ -17,6 +18,12 @@ public class ArduinoInputReader : MonoBehaviour
 
     public float horizontal;
     public float vertical;
+
+    [Header("Movement Smoothing")]
+    public float smoothSpeed = 5f;
+
+    private float targetHorizontal;
+    private float targetVertical;
 
     [Header("Buttons")]
     public bool menu;
@@ -32,81 +39,119 @@ public class ArduinoInputReader : MonoBehaviour
     public bool dataReceived;
     public bool isConnected;
 
-    //private void Start()
-    //{
-    //    serial = new SerialPort(portName, baudRate);
-    //    serial.ReadTimeout = 20;
+    private void Awake()
+    {
+        Instance = this;
+    }
 
-    //    try
-    //    {
-    //        serial.Open();
-    //        serial.ReadTimeout = 20;
+    private void Start()
+    {
+        serial = new SerialPort(portName, baudRate);
+        serial.ReadTimeout = 20;
 
-    //        isConnected = true;
+        try
+        {
+            serial.Open();
+            serial.ReadTimeout = 20;
 
-    //        Debug.Log("Arduino connected: " + portName);
-    //    }
-    //    catch (Exception e)
-    //    {
-    //        isConnected = false;
-    //        Debug.LogError("Arduino connection error: " + e.Message);
-    //    }
-    //}
+            isConnected = true;
 
-    //private void Update()
-    //{
-    //    if (serial == null || !serial.IsOpen)
-    //        return;
+            Debug.Log("Arduino connected: " + portName);
+        }
+        catch (Exception e)
+        {
+            isConnected = false;
+            Debug.LogError("Arduino connection error: " + e.Message);
+        }
+    }
 
-    //    try
-    //    {
-    //        string data = serial.ReadLine();
+    private void Update()
+    {
+        horizontal = Mathf.Lerp(
+            horizontal,
+            targetHorizontal,
+            smoothSpeed * Time.deltaTime
+        );
 
-    //        string[] values = data.Split(',');
+        vertical = Mathf.Lerp(
+            vertical,
+            targetVertical,
+            smoothSpeed * Time.deltaTime
+        );
 
-    //        if (values.Length != 8)
-    //            return;
+        if (serial == null || !serial.IsOpen)
+            return;
 
-    //        // Joystick
-    //        joystickX = int.Parse(values[0]);
-    //        joystickY = int.Parse(values[1]);
+        try
+        {
+            string data = serial.ReadLine();
+            string[] values = data.Split(',');
 
-    //        // Normalize joystick (0-1023 to -1 to 1)
-    //        horizontal = (joystickX - 512) / 512f;
-    //        vertical = (joystickY - 512) / 512f;
+            if (values.Length != 8)
+                return;
 
-    //        // Deadzone
-    //        if (Mathf.Abs(horizontal) < 0.1f)
-    //            horizontal = 0f;
+            joystickX = int.Parse(values[0]);
+            joystickY = int.Parse(values[1]);
 
-    //        if (Mathf.Abs(vertical) < 0.1f)
-    //            vertical = 0f;
+            targetHorizontal = Mathf.Clamp(
+                (joystickX - 512f) / 512f,
+                -1f,
+                1f
+            );
 
-    //        // Buttons
-    //        menu = values[2] == "1";
-    //        shoot = values[3] == "1";
-    //        reload = values[4] == "1";
+            targetVertical = Mathf.Clamp(
+                (joystickY - 512f) / 512f,
+                -1f,
+                1f
+            );
 
-    //        // Gyroscope analog values
-    //        gyroX = int.Parse(values[5]);
-    //        gyroY = int.Parse(values[6]);
-    //        gyroZ = int.Parse(values[7]);
+            if (Mathf.Abs(targetHorizontal) < 0.1f)
+                targetHorizontal = 0f;
 
-    //        dataReceived = true;
-    //    }
-    //    catch (TimeoutException)
-    //    {
-    //        // No new data yet
-    //    }
-    //    catch (FormatException)
-    //    {
-    //        Debug.LogWarning("Invalid Arduino data format");
-    //    }
-    //    catch (Exception e)
-    //    {
-    //        Debug.LogWarning("Arduino read error: " + e.Message);
-    //    }
-    //}
+            if (Mathf.Abs(targetVertical) < 0.1f)
+                targetVertical = 0f;
+
+            menu = values[2] == "1";
+            shoot = values[3] == "1";
+            reload = values[4] == "1";
+
+            gyroX = 1023 - int.Parse(values[5]);
+            gyroY = 1023 - int.Parse(values[6]);
+            gyroZ = 1023 - int.Parse(values[7]);
+
+            dataReceived = true;
+        }
+        catch (TimeoutException)
+        {
+        }
+        catch (FormatException)
+        {
+            Debug.LogWarning("Invalid Arduino data format");
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("Arduino read error: " + e.Message);
+        }
+    }
+
+    // =============================
+    // AMMO LED
+    // =============================
+
+    public void SetAmmoLed(bool enabled)
+    {
+        if (serial == null || !serial.IsOpen)
+            return;
+
+        try
+        {
+            serial.WriteLine(enabled ? "LED_ON" : "LED_OFF");
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("LED command error: " + e.Message);
+        }
+    }
 
     private void OnApplicationQuit()
     {
@@ -115,6 +160,9 @@ public class ArduinoInputReader : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Instance == this)
+            Instance = null;
+
         CloseConnection();
     }
 

@@ -43,15 +43,19 @@ namespace InfimaGames.LowPolyShooterPack
 		[Tooltip("Character Animator.")]
 		[SerializeField]
 		private Animator characterAnimator;
+        [Header("Arduino Input")]
+        [SerializeField] private ArduinoInputReader arduino;
+        private bool previousShoot;
+        private bool previousReload;
 
-		#endregion
+        #endregion
 
-		#region FIELDS
+        #region FIELDS
 
-		/// <summary>
-		/// True if the character is aiming.
-		/// </summary>
-		private bool aiming;
+        /// <summary>
+        /// True if the character is aiming.
+        /// </summary>
+        private bool aiming;
 		/// <summary>
 		/// True if the character is running.
 		/// </summary>
@@ -186,6 +190,11 @@ namespace InfimaGames.LowPolyShooterPack
 
 			//Refresh!
 			RefreshWeaponSetup();
+
+           
+            if (arduino == null)
+                arduino = FindFirstObjectByType<ArduinoInputReader>();
+        
 		}
 		protected override void Start()
 		{
@@ -218,6 +227,31 @@ namespace InfimaGames.LowPolyShooterPack
 
 			//Update Animator.
 			UpdateAnimator();
+
+         
+            if (arduino == null || !arduino.isConnected)
+                return;
+
+            // SHOOT
+            if (arduino.shoot && !previousShoot)
+            {
+                holdingButtonFire = true;
+                TryFire();
+            }
+            else if (!arduino.shoot && previousShoot)
+            {
+                holdingButtonFire = false;
+            }
+
+            // RELOAD
+            if (arduino.reload && !previousReload)
+            {
+                TryReload();
+            }
+
+            previousShoot = arduino.shoot;
+            previousReload = arduino.reload;
+        
 		}
 
 		protected override void LateUpdate()
@@ -579,83 +613,98 @@ namespace InfimaGames.LowPolyShooterPack
 			return true;
 		}
 
-		#endregion
+        #endregion
 
-		#region INPUT
+        #region INPUT
 
-		/// <summary>
-		/// Fire.
-		/// </summary>
-		public void OnTryFire(InputAction.CallbackContext context)
-		{
-			//Block while the cursor is unlocked.
-			if (!cursorLocked)
-				return;
+        /// <summary>
+        /// Fire.
+        /// </summary>
+        public void OnTryFire(InputAction.CallbackContext context)
+        {
+            if (!cursorLocked)
+                return;
 
-			//Switch.
-			switch (context)
-			{
-				//Started.
-				case {phase: InputActionPhase.Started}:
-					//Hold.
-					holdingButtonFire = true;
-					break;
-				//Performed.
-				case {phase: InputActionPhase.Performed}:
-					//Ignore if we're not allowed to actually fire.
-					if (!CanPlayAnimationFire())
-						break;
-					
-					//Check.
-					if (equippedWeapon.HasAmmunition())
-					{
-						//Check.
-						if (equippedWeapon.IsAutomatic())
-							break;
-							
-						//Has fire rate passed.
-						if (Time.time - lastShotTime > 60.0f / equippedWeapon.GetRateOfFire())
-							Fire();
-					}
-					//Fire Empty.
-					else
-						FireEmpty();
-					break;
-				//Canceled.
-				case {phase: InputActionPhase.Canceled}:
-					//Stop Hold.
-					holdingButtonFire = false;
-					break;
-			}
-		}
-		/// <summary>
-		/// Reload.
-		/// </summary>
-		public void OnTryPlayReload(InputAction.CallbackContext context)
-		{
-			//Block while the cursor is unlocked.
-			if (!cursorLocked)
-				return;
-			
-			//Block.
-			if (!CanPlayAnimationReload())
-				return;
-			
-			//Switch.
-			switch (context)
-			{
-				//Performed.
-				case {phase: InputActionPhase.Performed}:
-					//Play Animation.
-					PlayReloadAnimation();
-					break;
-			}
-		}
+            switch (context.phase)
+            {
+                case InputActionPhase.Started:
+                    holdingButtonFire = true;
+                    break;
 
-		/// <summary>
-		/// Inspect.
-		/// </summary>
-		public void OnTryInspect(InputAction.CallbackContext context)
+                case InputActionPhase.Performed:
+                    TryFire();
+                    break;
+
+                case InputActionPhase.Canceled:
+                    holdingButtonFire = false;
+                    break;
+            }
+        }
+
+        private void TryFire()
+        {
+            if (!cursorLocked)
+                return;
+
+            if (!CanPlayAnimationFire())
+                return;
+
+            if (equippedWeapon.HasAmmunition())
+            {
+                ArduinoInputReader.Instance?.SetAmmoLed(false);
+
+                if (equippedWeapon.IsAutomatic())
+                    return;
+
+                if (Time.time - lastShotTime >
+                    60.0f / equippedWeapon.GetRateOfFire())
+                {
+                    Fire();
+                }
+            }
+            else
+            {
+                ArduinoInputReader.Instance?.SetAmmoLed(true);
+
+                FireEmpty();
+            }
+        }
+        /// <summary>
+        /// Reload.
+        /// </summary>
+        public void OnTryPlayReload(InputAction.CallbackContext context)
+        {
+            if (!cursorLocked)
+                return;
+
+            if (!CanPlayAnimationReload())
+                return;
+
+            if (context.phase == InputActionPhase.Performed)
+            {
+                TryReload();
+            }
+        }
+
+        private void TryReload()
+        {
+            if (!cursorLocked)
+                return;
+
+            if (!CanPlayAnimationReload())
+                return;
+
+            PlayReloadAnimation();
+
+            // Apagar LED al recargar
+            ArduinoInputReader.Instance?.SetAmmoLed(false);
+        }
+
+
+        /// <summary>
+        /// Inspect.
+        /// </summary>
+        public void OnTryInspect(InputAction.CallbackContext context)
 		{
 			//Block while the cursor is unlocked.
 			if (!cursorLocked)
