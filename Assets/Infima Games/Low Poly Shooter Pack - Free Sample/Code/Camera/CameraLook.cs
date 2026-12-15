@@ -29,11 +29,16 @@ namespace InfimaGames.LowPolyShooterPack
         [SerializeField]
         private bool useGyroscope = true;
 
-        [Tooltip("Degrees per second per analog sensor unit.")]
-        private Vector2 gyroSensitivity = new Vector2(3f, 3f);
+        [Header("Gyroscope Settings")]
 
         [SerializeField]
-        private float gyroDeadZone = 5f;
+        private Vector2 gyroSensitivity = new Vector2(8f, 3f);
+
+        [SerializeField]
+        private float gyroDeadZone = 2f;
+
+        [SerializeField]
+        private float gyroSmoothing = 12f;
 
         [SerializeField]
         private float calibrationTime = 1f;
@@ -48,7 +53,7 @@ namespace InfimaGames.LowPolyShooterPack
         private Quaternion rotationCharacter;
         private Quaternion rotationCamera;
 
-        // Gyroscope calibration
+        // Calibration
         private float gyroCenterX;
         private float gyroCenterY;
 
@@ -58,6 +63,10 @@ namespace InfimaGames.LowPolyShooterPack
         private int calibrationSamples;
 
         private bool calibrated;
+
+        // Gyroscope smoothing
+        private float smoothGyroX;
+        private float smoothGyroY;
 
         #endregion
 
@@ -85,24 +94,23 @@ namespace InfimaGames.LowPolyShooterPack
         {
             Vector2 frameInput = Vector2.zero;
 
-            // Mouse input
+            // MOUSE INPUT
             if (playerCharacter.IsCursorLocked())
             {
                 frameInput = playerCharacter.GetInputLook();
                 frameInput *= sensitivity;
             }
 
-            // Gyroscope input
+            // GYROSCOPE INPUT
             Vector2 gyroInput = GetGyroscopeInput();
 
-            // Combine mouse and Arduino
             frameInput += gyroInput;
 
-            // Yaw
+            // YAW
             Quaternion rotationYaw =
                 Quaternion.Euler(0f, frameInput.x, 0f);
 
-            // Pitch
+            // PITCH
             Quaternion rotationPitch =
                 Quaternion.Euler(-frameInput.y, 0f, 0f);
 
@@ -151,11 +159,10 @@ namespace InfimaGames.LowPolyShooterPack
             if (!useGyroscope || arduino == null)
                 return Vector2.zero;
 
-            // Wait for Arduino data
             if (!arduino.dataReceived)
                 return Vector2.zero;
 
-            // Calibrate while sensor is stationary
+            // CALIBRATION
             if (!calibrated)
             {
                 calibrationSumX += arduino.gyroX;
@@ -175,27 +182,49 @@ namespace InfimaGames.LowPolyShooterPack
                     calibrated = true;
 
                     Debug.Log("Gyroscope calibrated");
+
+                    Debug.Log(
+                        "Center X: " + gyroCenterX +
+                        " | Center Y: " + gyroCenterY
+                    );
                 }
 
                 return Vector2.zero;
             }
 
-            // Calculate difference from resting position
+            // REMOVE RESTING OFFSET
             float x = arduino.gyroX - gyroCenterX;
             float y = arduino.gyroY - gyroCenterY;
 
-            // Deadzone
-            if (Mathf.Abs(x) < gyroDeadZone)
-                x = 0f;
+            // DEADZONE
+            x = ApplyDeadZone(x);
+            y = ApplyDeadZone(y);
 
-            if (Mathf.Abs(y) < gyroDeadZone)
-                y = 0f;
+            // SMOOTHING
+            float t = 1f - Mathf.Exp(
+                -gyroSmoothing * Time.deltaTime
+            );
 
-            // Convert analog values into camera rotation
-            float yaw = x * gyroSensitivity.x * Time.deltaTime;
-            float pitch = y * gyroSensitivity.y * Time.deltaTime;
+            smoothGyroX = Mathf.Lerp(smoothGyroX, x, t);
+            smoothGyroY = Mathf.Lerp(smoothGyroY, y, t);
+
+            // CONVERT TO CAMERA ROTATION
+            float yaw =
+                smoothGyroX * gyroSensitivity.x * Time.deltaTime;
+
+            float pitch =
+                smoothGyroY * gyroSensitivity.y * Time.deltaTime;
 
             return new Vector2(yaw, pitch);
+        }
+
+        private float ApplyDeadZone(float value)
+        {
+            if (Mathf.Abs(value) <= gyroDeadZone)
+                return 0f;
+
+            return Mathf.Sign(value) *
+                   (Mathf.Abs(value) - gyroDeadZone);
         }
 
         #endregion
@@ -212,7 +241,11 @@ namespace InfimaGames.LowPolyShooterPack
             float pitch = 2.0f * Mathf.Rad2Deg *
                           Mathf.Atan(rotation.x);
 
-            pitch = Mathf.Clamp(pitch, yClamp.x, yClamp.y);
+            pitch = Mathf.Clamp(
+                pitch,
+                yClamp.x,
+                yClamp.y
+            );
 
             rotation.x = Mathf.Tan(
                 0.5f * Mathf.Deg2Rad * pitch

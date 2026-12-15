@@ -1,3 +1,4 @@
+
 using UnityEngine;
 using System.IO.Ports;
 using System;
@@ -19,8 +20,9 @@ public class ArduinoInputReader : MonoBehaviour
     public float horizontal;
     public float vertical;
 
-    [Header("Movement Smoothing")]
+    [Header("Joystick Settings")]
     public float smoothSpeed = 5f;
+    public float joystickDeadZone = 0.1f;
 
     private float targetHorizontal;
     private float targetVertical;
@@ -67,18 +69,6 @@ public class ArduinoInputReader : MonoBehaviour
 
     private void Update()
     {
-        horizontal = Mathf.Lerp(
-            horizontal,
-            targetHorizontal,
-            smoothSpeed * Time.deltaTime
-        );
-
-        vertical = Mathf.Lerp(
-            vertical,
-            targetVertical,
-            smoothSpeed * Time.deltaTime
-        );
-
         if (serial == null || !serial.IsOpen)
             return;
 
@@ -90,6 +80,7 @@ public class ArduinoInputReader : MonoBehaviour
             if (values.Length != 8)
                 return;
 
+            // JOYSTICK
             joystickX = int.Parse(values[0]);
             joystickY = int.Parse(values[1]);
 
@@ -105,16 +96,18 @@ public class ArduinoInputReader : MonoBehaviour
                 1f
             );
 
-            if (Mathf.Abs(targetHorizontal) < 0.1f)
+            if (Mathf.Abs(targetHorizontal) < joystickDeadZone)
                 targetHorizontal = 0f;
 
-            if (Mathf.Abs(targetVertical) < 0.1f)
+            if (Mathf.Abs(targetVertical) < joystickDeadZone)
                 targetVertical = 0f;
 
+            // BUTTONS
             menu = values[2] == "1";
             shoot = values[3] == "1";
             reload = values[4] == "1";
 
+            // GYROSCOPE RAW VALUES
             gyroX = 1023 - int.Parse(values[5]);
             gyroY = 1023 - int.Parse(values[6]);
             gyroZ = 1023 - int.Parse(values[7]);
@@ -132,6 +125,19 @@ public class ArduinoInputReader : MonoBehaviour
         {
             Debug.LogWarning("Arduino read error: " + e.Message);
         }
+
+        // JOYSTICK SMOOTHING
+        horizontal = Mathf.Lerp(
+            horizontal,
+            targetHorizontal,
+            1f - Mathf.Exp(-smoothSpeed * Time.deltaTime)
+        );
+
+        vertical = Mathf.Lerp(
+            vertical,
+            targetVertical,
+            1f - Mathf.Exp(-smoothSpeed * Time.deltaTime)
+        );
     }
 
     // =============================

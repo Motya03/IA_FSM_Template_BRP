@@ -23393,6 +23393,16 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 916095938892669238, guid: 19eadcf8fbed56b4da77ca94c1b4145f,
         type: 3}
+      propertyPath: m_Iso
+      value: 189
+      objectReference: {fileID: 0}
+    - target: {fileID: 916095938892669238, guid: 19eadcf8fbed56b4da77ca94c1b4145f,
+        type: 3}
+      propertyPath: orthographic
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 916095938892669238, guid: 19eadcf8fbed56b4da77ca94c1b4145f,
+        type: 3}
       propertyPath: field of view
       value: 26.991467
       objectReference: {fileID: 0}
@@ -62831,13 +62841,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 52f9c2a820d41364691830a1393ee128, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArduinoInputReader
-  portName: COM5
+  portName: COM7
   baudRate: 9600
   joystickX: 0
   joystickY: 0
   horizontal: 0
   vertical: 0
   smoothSpeed: 5
+  joystickDeadZone: 0.1
   menu: 0
   shoot: 0
   reload: 0
